@@ -461,9 +461,13 @@ export function useCategories(): Category[] | undefined {
   return useLiveQuery(async () => loadCategories(), []);
 }
 
+/** Real events only. A plan (an event row that carries a checklist, see `useOccasions`) is not an event: it is left out. */
 export function useEvents(): StashEvent[] | undefined {
   return useLiveQuery(
-    async () => (await getDB().evts.toArray()).filter(alive).sort((a, b) => b.createdAt - a.createdAt),
+    async () =>
+      (await getDB().evts.toArray())
+        .filter((e) => alive(e) && normalizeItems(e.items).length === 0)
+        .sort((a, b) => b.createdAt - a.createdAt),
     [],
   );
 }

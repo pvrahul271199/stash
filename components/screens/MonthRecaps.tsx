@@ -29,25 +29,25 @@ export function MonthRecapButton({ plan, monthPrefix }: { plan: Plan; monthPrefi
   return (
     <>
       {/* After the calendar, pushed to the bottom of the screen; never drawn over the dates (it scrolls into view on short screens). */}
-      <div className="-mb-6 mt-auto pt-3">
+      <div className="mb-2 mt-auto pb-2 pt-6">
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Open ${name} recap${seen ? '' : ', new'}`}
-          className="recap-rise flex min-h-0 w-full items-center gap-2.5 rounded-full bg-ink py-1.5 pl-2 pr-2 text-left text-white shadow-[0_10px_24px_-10px_rgba(30,27,75,0.6)] transition-transform active:scale-[0.98]"
+          className="recap-rise flex min-h-0 w-full items-center gap-2.5 rounded-full border border-line bg-white py-1.5 pl-2 pr-2 text-left text-ink shadow-[0_8px_22px_-8px_rgba(30,27,75,0.28)] transition-transform active:scale-[0.98]"
         >
           <svg width="30" height="30" viewBox="0 0 36 36" aria-hidden="true" className="shrink-0">
-            <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="5" />
-            <circle cx="18" cy="18" r="14" fill="none" stroke="#6FD3C2" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(spentPct / 100) * C} ${C}`} transform="rotate(-90 18 18)" />
+            <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(30,27,75,0.10)" strokeWidth="5" />
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#1E1B4B" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(spentPct / 100) * C} ${C}`} transform="rotate(-90 18 18)" />
           </svg>
           <span className="min-w-0 flex-1 leading-tight">
             <span className="flex items-center gap-2 text-[13px] font-semibold">
               {name} recap
-              {!seen && <span className="rounded-full bg-[#6FD3C2] px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-ink">New</span>}
+              {!seen && <span className="rounded-full bg-ink px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white">New</span>}
             </span>
-            <span className="num block text-[11px] text-white/70">{sub}</span>
+            <span className="num block text-[11px] text-soft">{sub}</span>
           </span>
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15" aria-hidden="true">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-tint" aria-hidden="true">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </span>
         </button>

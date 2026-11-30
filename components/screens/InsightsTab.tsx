@@ -5,12 +5,13 @@ import { DayChart, type ChartMode } from '../charts/DayChart';
 import { CategoryList, Donut } from '../charts/Donut';
 import { TimeOfDayChart, WeekdayChart } from '../charts/WeekdayTime';
 import { Note } from '../ui/Chip';
-import { dayRowsOf, useOccasions, useSavedFromLeftovers, useAllCycles, useCategories, useCycleEntries, useEvents, useIncomes, useLoans } from '@/db/queries';
+import { dayRowsOf, useOccasions, useAllCycles, useCategories, useCycleEntries, useEvents, useIncomes, useLoans } from '@/db/queries';
 import { incomeBetween } from '@/lib/income';
 import type { Entry, Plan } from '@/db/schema';
 import { AtAGlance } from './AtAGlance';
 import { EditSpendSheet } from './EditSpendSheet';
 import { EventsSection } from './EventsSection';
+import { LeftBreakdownSheet } from './LeftBreakdownSheet';
 import { monthLabel, type DerivedCycle } from '@/lib/period';
 import {
   MIN_CLOSED_DAYS,
@@ -88,7 +89,6 @@ export function InsightsTab({ cycle: current, plan }: { cycle: DerivedCycle | un
   const entries = useCycleEntries(cycle?.id);
   const rows = useMemo(() => (cycle ? dayRowsOf(cycle) : undefined), [cycle]);
   const cats = useCategories();
-  const leftovers = useSavedFromLeftovers();
   const events = useEvents();
   const incomes = useIncomes() ?? [];
   const loans = useLoans() ?? [];
@@ -214,7 +214,6 @@ export function InsightsTab({ cycle: current, plan }: { cycle: DerivedCycle | un
   const lentThisMonth = roundMoney(liveLoans.filter((l) => inMonth(l.lentOn)).reduce((t, l) => t + l.amount, 0));
   const paidBackThisMonth = roundMoney(liveLoans.flatMap((l) => l.repayments).filter((r) => inMonth(r.date)).reduce((t, r) => t + r.amount, 0));
   const incomeThisMonth = roundMoney(cycleIncome);
-  const other = roundMoney(left - (cycle.planAmount - summary.spentSoFar - lentThisMonth + paidBackThisMonth + incomeThisMonth));
   const tryAgain = 'Close a few days to see this.';
   const space = currency.symbol.length > 1 ? ' ' : '';
   const paceRatio =
@@ -622,17 +621,6 @@ export function InsightsTab({ cycle: current, plan }: { cycle: DerivedCycle | un
           ) : (
             <p className="text-body text-soft">Patterns show up once you have a few repeat spends.</p>
           )}
-          {leftovers.byMonth.some((l) => l.monthId === cycle.id) && (
-            <Note tone="good">
-              <span className="font-semibold">{inr1(leftovers.byMonth.find((l) => l.monthId === cycle.id)!.amount)}</span> left over this month was moved to savings.
-            </Note>
-          )}
-          {leftovers.total > 0 && (
-            <Note tone="good">
-              <span className="font-semibold">{inr1(leftovers.total)}</span> saved from leftovers
-              {leftovers.months > 1 ? ` across ${leftovers.months} months` : ''}.
-            </Note>
-          )}
           {savings > 0 && <Note tone="adjust">{inr1(savings)} taken from savings this month.</Note>}
         </div>
       </Section>
@@ -678,37 +666,10 @@ export function InsightsTab({ cycle: current, plan }: { cycle: DerivedCycle | un
       </Section>
       </>)}
       {showLeft && (
-        <div className="plan-fade absolute inset-0 z-[50] flex items-end bg-ink/40" role="presentation" onClick={() => setShowLeft(false)}>
-          <div role="dialog" aria-modal="true" aria-label="How left is worked out" onClick={(e) => e.stopPropagation()}
-            className="plan-up w-full rounded-t-[24px] bg-white px-6 pt-3" style={{ paddingBottom: 'calc(var(--safe-bottom) + 28px)' }}>
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-[20px] font-semibold text-ink">How left is worked out</h2>
-              <button type="button" onClick={() => setShowLeft(false)} aria-label="Close" className="flex h-8 min-h-0 w-8 items-center justify-center text-[20px] leading-none text-faint">×</button>
-            </div>
-            <div className="mt-3">
-              {([
-                ['To live on', cycle.planAmount, '', 'ink', true],
-                ['Spent', summary.spentSoFar, '− ', 'ink', true],
-                ['Lent this month', lentThisMonth, '− ', 'warm', lentThisMonth > 0],
-                ['Paid back this month', paidBackThisMonth, '+ ', 'good', paidBackThisMonth > 0],
-                ['Extra income', incomeThisMonth, '+ ', 'good', incomeThisMonth > 0],
-                ['Other adjustments', Math.abs(other), other < 0 ? '− ' : '+ ', 'ink', Math.abs(other) >= 0.5],
-              ] as const).filter((r) => r[4]).map(([label, v, sign, tone]) => (
-                <div key={label} className="flex items-baseline justify-between py-2 text-[14px]">
-                  <span className="text-soft">{label}</span>
-                  <span className={`num ${tone === 'warm' ? 'text-warm' : tone === 'good' ? 'text-good' : 'text-ink'}`}>{sign}{inr1(v)}</span>
-                </div>
-              ))}
-              <div className="my-1 border-t-[1.5px] border-dashed border-line" />
-              <div className="flex items-baseline justify-between py-2 text-[16px] font-semibold">
-                <span className="text-ink">{left < 0 ? 'Over by' : 'Left'}</span>
-                <span className={`num ${left < 0 ? 'text-bad' : 'text-ink'}`}>{inr1(Math.abs(left))}</span>
-              </div>
-              <p className="mt-2 text-[12px] leading-relaxed text-faint">Money you lend is set aside from this month when you lend it. It comes back in the month it is paid back.</p>
-            </div>
-          </div>
-        </div>
+        <LeftBreakdownSheet
+          b={{ planAmount: cycle.planAmount, spent: summary.spentSoFar, lent: lentThisMonth, paidBack: paidBackThisMonth, income: incomeThisMonth, left }}
+          onClose={() => setShowLeft(false)}
+        />
       )}
       {editing && <EditSpendSheet entry={editing} onClose={() => setEditing(null)} />}
     </div>

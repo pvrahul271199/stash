@@ -20,6 +20,8 @@ import { incomeBetween, incomeLabel } from '@/lib/income';
 import { LendTab } from './LendTab';
 import { PlansTab } from './PlansTab';
 import { MonthRecapButton } from './MonthRecaps';
+import { LeftBreakdownSheet } from './LeftBreakdownSheet';
+import { monthEnd } from '@/lib/budget';
 import { TitleTabs } from '../ui/TitleTabs';
 import {
   buildMonthCalendar,
@@ -66,6 +68,7 @@ export function HistoryTab({ activeCycle, plan, initialTab = 'spends' }: { activ
   const dayRows = useMemo(() => dayRowsOf(viewCycle), [viewCycle]);
   const [selectedIso, setSelectedIso] = useState<string>(() => today);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -142,10 +145,13 @@ export function HistoryTab({ activeCycle, plan, initialTab = 'spends' }: { activ
     for (const [iso, t] of totalsByDate) if (iso.startsWith(monthPrefix)) sum += t.fromSavings;
     return sum;
   }, [totalsByDate, monthPrefix]);
-  const monthLent = useMemo(
-    () => loans.filter((l) => l.lentOn.startsWith(monthPrefix)).reduce((s, l) => s + l.amount, 0),
-    [loans, monthPrefix],
-  );
+
+  // A finished month: how much of its money was left over (shown here instead of in Insights).
+  const monthLeft = useMemo(() => {
+    if (!plan || !viewCycle.monthStart.startsWith(monthPrefix) || viewCycle.monthEnd >= today) return null;
+    if (!viewCycle.days.some((d) => d.spent > 0)) return null;
+    return monthEnd(plan, viewCycle.planAmount, viewCycle).leftOver;
+  }, [plan, viewCycle, monthPrefix, today]);
 
   // Extra income is shown as money, never as spending: it is listed on its day and summed on its own line.
   const monthIncome = useMemo(() => incomeBetween(incomes, `${monthPrefix}-01`, `${monthPrefix}-31`), [incomes, monthPrefix]);
@@ -452,19 +458,46 @@ export function HistoryTab({ activeCycle, plan, initialTab = 'spends' }: { activ
             )}
           </div>
 
-          <p className="mt-1 text-[15px] text-soft">
-            <span className="num text-ink">{inr(monthSpent)}</span> spent
-          </p>
-          {(monthSavings > 0 || monthLent > 0 || monthIncome > 0) && (
-            <p className="text-[12px] text-faint">
-              {[
-                monthSavings > 0 ? `+ ${inr(monthSavings)} from savings` : '',
-                monthLent > 0 ? `${inr(monthLent)} lent, not counted` : '',
-                monthIncome > 0 ? `+ ${inr(monthIncome)} income` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
+          <button
+            type="button"
+            onClick={() => setShowBreakdown(true)}
+            aria-label="View breakdown of what is left"
+            className="flex min-h-0 items-center gap-1.5 py-1 text-left text-[13px] text-soft"
+          >
+            <span>
+              <span className="num font-semibold text-ink">{inr(monthSpent)}</span> spent
+              {monthLeft !== null && (
+                <>
+                  {' · '}
+                  <span className="num font-semibold text-good">{monthLeft > 0 ? `${inr(monthLeft)} left` : 'nothing left'}</span>
+                </>
+              )}
+              {monthIncome > 0 && <> · <span className="num">+ {inr(monthIncome)} income</span></>}
+              {monthSavings > 0 && <> · <span className="num">+ {inr(monthSavings)} from savings</span></>}
+            </span>
+            <span aria-hidden="true" className="text-[16px] leading-none text-faint">›</span>
+          </button>
+
+          {showBreakdown && (
+            <LeftBreakdownSheet
+              b={(() => {
+                const inMonth = (d: string) => d >= viewCycle.monthStart && d <= viewCycle.monthEnd;
+                const r2 = (n: number) => Math.round(n * 100) / 100;
+                const live = loans.filter((l) => l.deletedAt == null);
+                const inView = viewCycle.monthStart.startsWith(monthPrefix);
+                // the pool counts days before today; today's own spend is taken off for the month that holds today
+                const todaySpent = inMonth(today) ? totalsByDate.get(today)?.spent ?? 0 : 0;
+                return {
+                  planAmount: viewCycle.planAmount,
+                  spent: inView ? monthSpent : 0,
+                  lent: r2(live.filter((l) => inMonth(l.lentOn)).reduce((t, l) => t + l.amount, 0)),
+                  paidBack: r2(live.flatMap((l) => l.repayments).filter((r) => inMonth(r.date)).reduce((t, r) => t + r.amount, 0)),
+                  income: r2(incomeBetween(incomes, viewCycle.monthStart, viewCycle.monthEnd)),
+                  left: r2(viewCycle.pool - todaySpent),
+                };
+              })()}
+              onClose={() => setShowBreakdown(false)}
+            />
           )}
 
           {/* Interactive Spending Calendar */}

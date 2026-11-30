@@ -49,6 +49,27 @@ const AVATAR_STYLE = {
   cheek: '#C7D2FE',
 };
 
+/** A section that is closed until tapped: title, optional hint and right-hand value on the header row. */
+function Fold({ label, title, hint, right, open, onToggle, children }: {
+  label: string; title: string; hint?: string; right?: React.ReactNode; open: boolean; onToggle: () => void; children: React.ReactNode;
+}) {
+  return (
+    <section className="mt-3 overflow-hidden rounded-note border border-line" aria-label={label}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-h-[64px] w-full items-center gap-3 px-4 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-semibold text-ink">{title}</span>
+          {hint && <span className="block truncate text-[12px] text-soft">{hint}</span>}
+        </span>
+        {right}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 text-faint transition-transform ${open ? 'rotate-180' : ''}`}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open && <div className="border-t border-line p-4">{children}</div>}
+    </section>
+  );
+}
+
 export function UserTab({
   plan,
   cycle,
@@ -80,6 +101,9 @@ export function UserTab({
   const cats = useCategories() ?? [];
   const leftovers = useSavedFromLeftovers();
   const [leftoversOpen, setLeftoversOpen] = useState(false);
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const catCounts = useCategoryCounts();
   const events = useEvents() ?? [];
   const eventCounts = useEventCounts();
@@ -219,23 +243,14 @@ export function UserTab({
       </section>
 
       {/* Currency Settings */}
-      <section className="mt-6 rounded-note border border-line p-4" aria-label="Currency settings">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[16px] font-semibold text-ink">Display currency</h2>
-          <div className="flex items-center gap-1.5 rounded-full bg-tint px-2.5 py-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" />
-            {currency.symbol !== currency.code && (
-              <span className="num text-[13px] font-semibold leading-none text-ink">{currency.symbol}</span>
-            )}
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-soft leading-none">{currency.code}</span>
-            <span className="text-[11px] text-faint" aria-hidden="true">·</span>
-            <span className="text-[11px] font-medium text-ink leading-none">{currency.shortName}</span>
-          </div>
-        </div>
-        <p className="mt-1 text-[12px] text-soft">
-          Applied automatically across all daily amounts & charts.
-        </p>
-
+      <Fold
+        label="Currency settings"
+        title="Display currency"
+        hint="Applied across all daily amounts & charts."
+        right={<span className="num shrink-0 text-[13px] font-semibold text-ink">{currency.symbol !== currency.code ? `${currency.symbol} ` : ''}{currency.code}</span>}
+        open={currencyOpen}
+        onToggle={() => setCurrencyOpen((v) => !v)}
+      >
         {/* Currency Pill Grid */}
         <div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-4">
           {currencies.map((c) => {
@@ -265,16 +280,16 @@ export function UserTab({
             );
           })}
         </div>
-      </section>
+      </Fold>
 
       {/* Budget Plan Section */}
-      <section className="mt-6 rounded-note border border-line p-4" aria-label="Plan details">
-        <div className="border-b border-line pb-3">
-          <h2 className="text-[16px] font-semibold text-ink">Your budget plan</h2>
-          <p className="mt-0.5 text-[12px] text-soft">
-            Active cycle allowance & fixed commitments.
-          </p>
-        </div>
+      <Fold
+        label="Plan details"
+        title="Your budget plan"
+        hint="Active cycle allowance & fixed commitments."
+        open={planOpen}
+        onToggle={() => setPlanOpen((v) => !v)}
+      >
 
         <dl className="divide-y divide-line">
           {planRows.map((r) => (
@@ -308,10 +323,10 @@ export function UserTab({
             Edit budget plan
           </button>
         </div>
-      </section>
+      </Fold>
 
       {/* Additional income: money that arrived after the plan was made. Raises this month's money, so every day ahead gets more. */}
-      <section className="mt-6 overflow-hidden rounded-note border border-line" aria-label="Additional income">
+      <section className="mt-3 overflow-hidden rounded-note border border-line" aria-label="Additional income">
         <button
           type="button"
           onClick={() => setIncomeOpen((v) => !v)}
@@ -382,7 +397,7 @@ export function UserTab({
 
       {/* Leftovers moved to savings from finished months */}
       {leftovers.total > 0 && (
-        <section className="mt-6 rounded-note border border-line px-4" aria-label="Saved from leftovers">
+        <section className="mt-3 rounded-note border border-line px-4" aria-label="Saved from leftovers">
           <button
             type="button"
             onClick={() => setLeftoversOpen((v) => !v)}
@@ -426,7 +441,7 @@ export function UserTab({
       )}
 
       {/* Categories & Spending Types (Collapsible inside User Tab) */}
-      <section className="mt-6 rounded-note border border-line p-4" aria-label="Categories and types">
+      <section className="mt-3 rounded-note border border-line p-4" aria-label="Categories and types">
         <button
           type="button"
           onClick={() => setCategoriesOpen((o) => !o)}
@@ -698,7 +713,14 @@ export function UserTab({
       </section>
 
       {/* Account & Device Actions */}
-      <section className="mt-6 flex flex-col gap-2" aria-label="Account management">
+      <Fold
+        label="Account management"
+        title="Account & data"
+        hint="Export, sign in, delete, feedback"
+        open={accountOpen}
+        onToggle={() => setAccountOpen((v) => !v)}
+      >
+        <div className="flex flex-col gap-2">
         <SecondaryButton onClick={doExport}>Export all spends to CSV</SecondaryButton>
         {auth.status !== 'signedIn' && (
           <SecondaryButton onClick={onLogIn} className="flex flex-col items-center justify-center leading-tight">
@@ -730,7 +752,8 @@ export function UserTab({
             track('feedback_opened');
           }}>Send feedback or report a bug</GhostButton>
         <LegalLinks className="mt-3" />
-      </section>
+        </div>
+      </Fold>
 
       {feedbackOpen && <FeedbackSheet onClose={() => setFeedbackOpen(false)} />}
 
