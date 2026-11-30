@@ -106,7 +106,9 @@ export function InsightsTab({ cycle: current, plan }: { cycle: DerivedCycle | un
     const colorOf = categoryColorMap(entries, names, categoryRamp);
     const activeFocus = focus && names.includes(focus) ? focus : null;
     // only events that have at least one spend logged in them (a defined but unused event is not shown)
-    const evList = eventTotals(entries, events ?? [], activeFocus).filter((e) => e.count > 0);
+    // plans (shopping lists) live in History > Plans, so they are not events here
+    const planNames = new Set((occasions ?? []).map((o) => o.event.name));
+    const evList = eventTotals(entries, events ?? [], activeFocus).filter((e) => e.count > 0 && !planNames.has(e.name));
     const eventNames = evList.map((e) => e.name);
     const activeEvent = focusEvent && eventNames.includes(focusEvent) ? focusEvent : null;
     const eventScopedEntries = activeEvent ? entries.filter((e) => e.event === activeEvent) : entries;
@@ -165,7 +167,7 @@ export function InsightsTab({ cycle: current, plan }: { cycle: DerivedCycle | un
         .filter((e) => !activeFocus || e.category === activeFocus)
         .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
     };
-  }, [cycle, entries, rows, cats, events, focus, focusType, focusEvent]);
+  }, [cycle, entries, rows, cats, events, occasions, focus, focusType, focusEvent]);
 
   if (!plan || !cycle) {
     return (
@@ -711,14 +713,14 @@ export function InsightsTab({ cycle: current, plan }: { cycle: DerivedCycle | un
       {editing && <EditSpendSheet entry={editing} onClose={() => setEditing(null)} />}
     </div>
     <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
-      <div role="tablist" aria-label="Insights sections" className="pointer-events-auto flex gap-1 rounded-full border border-line bg-white/95 p-1 shadow-lg backdrop-blur">
+      <div role="tablist" aria-label="Insights sections" className="pointer-events-auto flex gap-0.5 rounded-full border border-line bg-white/95 p-0.5 shadow-lg backdrop-blur">
         {INSIGHTS_SECS.map((k) => (
           <button
             key={k}
             role="tab"
             aria-selected={sec === k}
             onClick={() => setSec(k)}
-            className={`h-10 min-h-0 rounded-full px-3.5 text-[13px] font-medium ${sec === k ? 'bg-ink text-white' : 'text-soft'}`}
+            className={`h-8 min-h-0 rounded-full px-3 text-[12px] font-medium ${sec === k ? 'bg-ink text-white' : 'text-soft'}`}
           >
             {k}
           </button>
