@@ -28,6 +28,7 @@ import {
 } from '@/lib/history';
 import {
   MONTHS,
+  addDays,
   dateOfDay,
   daysBetween,
   formatMonthYear,
@@ -51,11 +52,18 @@ export function HistoryTab({ activeCycle, plan, initialTab = 'spends' }: { activ
   const [searchFocused, setSearchFocused] = useState(false);
   const isSearching = query.trim().length > 0;
   const allEntries = useAllEntries(true) ?? [];
-  const dayRows = useMemo(() => dayRowsOf(activeCycle), [activeCycle]);
 
   const today = todayISO();
   const [viewYear, setViewYear] = useState<number>(() => Number(today.slice(0, 4)));
   const [viewMonth, setViewMonth] = useState<number>(() => Number(today.slice(5, 7))); // 1-12
+  // The month being viewed gets the same calendar (Day N labels, on-plan / over colours) as the current one.
+  const viewCycle = useMemo(() => {
+    const first = `${viewYear}-${String(viewMonth).padStart(2, '0')}-01`;
+    const last = addDays(first, new Date(Date.UTC(viewYear, viewMonth, 0)).getUTCDate() - 1);
+    const hits = allCycles.filter((c) => c.startDate <= last && addDays(c.startDate, c.totalDays - 1) >= first);
+    return hits.length ? hits[hits.length - 1] : activeCycle;
+  }, [allCycles, viewYear, viewMonth, activeCycle]);
+  const dayRows = useMemo(() => dayRowsOf(viewCycle), [viewCycle]);
   const [selectedIso, setSelectedIso] = useState<string>(() => today);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -64,8 +72,8 @@ export function HistoryTab({ activeCycle, plan, initialTab = 'spends' }: { activ
   const [addingForDate, setAddingForDate] = useState<string | null>(null);
 
   const monthWeeks = useMemo(
-    () => buildMonthCalendar(viewYear, viewMonth, activeCycle, today),
-    [viewYear, viewMonth, activeCycle, today],
+    () => buildMonthCalendar(viewYear, viewMonth, viewCycle, today),
+    [viewYear, viewMonth, viewCycle, today],
   );
 
   // Amounts come straight from the DB by calendar date (txnDate), never from cycle/day maths.
@@ -78,14 +86,14 @@ export function HistoryTab({ activeCycle, plan, initialTab = 'spends' }: { activ
   const rowByDate = useMemo(() => {
     const map = new Map<string, (typeof dayRows)[0]>();
     for (const r of dayRows) {
-      const iso = dateOfDay(activeCycle.startDate, r.day);
+      const iso = dateOfDay(viewCycle.startDate, r.day);
       map.set(iso, r);
     }
     return map;
-  }, [dayRows, activeCycle.startDate]);
+  }, [dayRows, viewCycle.startDate]);
 
-  const offsetFromActive = daysBetween(activeCycle.startDate, selectedIso);
-  const isWithinActiveCycle = offsetFromActive >= 0 && offsetFromActive < activeCycle.totalDays;
+  const offsetFromActive = daysBetween(viewCycle.startDate, selectedIso);
+  const isWithinActiveCycle = offsetFromActive >= 0 && offsetFromActive < viewCycle.totalDays;
   const activeDayNumber = isWithinActiveCycle ? offsetFromActive + 1 : null;
 
   const selectedRow = rowByDate.get(selectedIso);
@@ -581,7 +589,7 @@ export function HistoryTab({ activeCycle, plan, initialTab = 'spends' }: { activ
                       ? `Daily allowance was ${inr(selectedRow.allowanceAtStart)}`
                       : selectedIso === today
                         ? 'Today (open)'
-                        : `Day ${activeDayNumber}/${activeCycle.totalDays}`
+                        : `Day ${activeDayNumber}/${viewCycle.totalDays}`
                     : 'Date outside this month'}
                   {selectedStat.fromSavings ? ` · +${inr(selectedStat.fromSavings)} from savings` : ''}
                   {selectedStat.lent ? ` · ${inr(selectedStat.lent)} lent (not counted)` : ''}
