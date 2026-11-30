@@ -38,7 +38,7 @@ export function PlanSummary({
   const from = isEditing ? today : (startDate ?? today);
   const startDay = clampStartDay(plan.periodStartDay ?? 1);
   // The month is derived from the start day: it ends the day before the next one.
-  const period = periodFor(startDay, today);
+  const period = periodFor(startDay, from);
   const daysRemaining = Math.max(1, daysBetween(from, period.end) + 1);
   const dailyAmount = Math.max(0, roundMoney(remainingPool / daysRemaining));
   const startIdx = Math.min(period.totalDays - 1, Math.max(0, daysBetween(period.start, from)));

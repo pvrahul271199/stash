@@ -20,6 +20,7 @@ import { flushConsentRecord, hasSyncConsent } from '@/lib/consent';
  * Today. Each still renders the same; a short loader (or nothing, for sheets) shows while its code arrives.
  */
 const screenFallback = () => <LoadingScreen />;
+const BudgetBegins = dynamic(() => import('./screens/BudgetBegins').then((m) => m.BudgetBegins), { ssr: false, loading: screenFallback });
 const Onboarding = dynamic(() => import('./screens/Onboarding').then((m) => m.Onboarding), { ssr: false, loading: screenFallback });
 const PlanSummary = dynamic(() => import('./screens/PlanSummary').then((m) => m.PlanSummary), { ssr: false, loading: screenFallback });
 const MonthEnd = dynamic(() => import('./screens/MonthEnd').then((m) => m.MonthEnd), { ssr: false, loading: screenFallback });
@@ -39,6 +40,7 @@ import { preloadGoogle } from '@/lib/googleSignIn';
 import { clearPendingJoin, getSplitsOnly, readPendingJoin, setSplitsOnlyFlag, useSplitsStore } from '@/lib/groups';
 import {
   createPlan,
+  startBudgetToday,
   dismissMonthSummary,
   ensureSeed,
   updateActivePlan,
@@ -46,7 +48,7 @@ import {
 } from '@/db/queries';
 import { isPlanValid, type PlanInput } from '@/lib/budget';
 import { daysBetween, todayISO } from '@/lib/dates';
-import { periodFor } from '@/lib/period';
+import { clampStartDate, periodFor } from '@/lib/period';
 import { SyncError, requestSync, syncNow } from '@/lib/sync';
 import { clearNewAccount, getAuth, initAuth, logOut, useAuth } from '@/lib/auth';
 import { claimGuestData, describeGuestData, type GuestData } from '@/db/claim';
@@ -268,9 +270,8 @@ export function AppShell() {
   async function start() {
     if (!draft || !isPlanValid(draft)) return;
     setBusy(true);
-    // Guard: from the 1st of this month up to today.
-    const earliest = periodFor(1, todayISO()).start;
-    const date = startDate > todayISO() ? todayISO() : startDate < earliest ? earliest : startDate;
+    // Guard: from the 1st of this month up to the 7th of next month.
+    const date = clampStartDate(startDate, todayISO());
     await createPlan(draft, date);
     captureEvent('budget_plan_created');
     logInfo('budget plan created', { flow: 'onboarding' });
@@ -333,6 +334,7 @@ export function AppShell() {
     : restoring ? 'restoring'
     : flow === 'changePlan' ? 'change_plan'
     : flow === 'changeSummary' ? 'change_plan_summary'
+    : snap.startsOn && flow === 'welcome' && !forceWelcome ? 'budget_begins'
     : snap.cycle && snap.plan && flow !== 'onboarding' && flow !== 'summary' && !forceWelcome
       ? (!inSample && snap.pending[0] ? 'month_end' : sheet === 'plan' ? 'settings_sheet' : `tab_${tab}`)
     : flow === 'welcome'
@@ -361,6 +363,8 @@ export function AppShell() {
         message={restoreSlow ? 'Still connecting. Your data is safe, this can take a moment.' : 'Bringing your data back…'}
       />
     );
+  } else if (snap.startsOn && snap.plan && flow === 'welcome' && !forceWelcome) {
+    body = <BudgetBegins startsOn={snap.startsOn} onStartToday={() => void startBudgetToday()} />;
   } else if (splitsOnly && auth.status === 'signedIn' && !snap.cycle && flow === 'welcome') {
     body = (
       <>

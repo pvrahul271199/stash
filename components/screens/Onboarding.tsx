@@ -4,9 +4,9 @@ import { BackIcon, IconButton, PrimaryButton } from '../ui/Button';
 import { inr, num } from '@/lib/format';
 import { useCurrency } from '@/lib/currency';
 import { sumItems, type PlanInput, type PlanItem } from '@/lib/budget';
-import { periodFor } from '@/lib/period';
-import { daysBetween, formatLong, todayISO } from '@/lib/dates';
-import { DatePicker } from '../ui/DatePicker';
+import { periodFor, startDateRange } from '@/lib/period';
+import { daysBetween, todayISO } from '@/lib/dates';
+import { StartDateStrip } from '../ui/StartDateStrip';
 import { captureEvent } from '@/lib/analytics';
 
 const BILL_SUGGESTIONS = ['Rent', 'Health EMI', 'Loan EMI', 'Phone & Wi-Fi', 'Electricity'];
@@ -345,13 +345,6 @@ export function Onboarding({
   const [billItems, setBillItems] = useState<PlanItem[]>(initial?.billItems ?? []);
   const [savingsItems, setSavingsItems] = useState<PlanItem[]>(initial?.savingsItems ?? []);
   const [pending, setPending] = useState({ bills: false, savings: false });
-  const [pickingDate, setPickingDate] = useState(false);
-  useEffect(() => {
-    if (!pickingDate) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPickingDate(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pickingDate]);
   const [error, setError] = useState<string | null>(null);
 
   const inc = Number(income) || 0;
@@ -364,7 +357,8 @@ export function Onboarding({
   const monthLength = month.totalDays;
   const toLive = inc - bills - savings;
   const perDay = inc > 0 && toLive > 0 ? Math.floor(toLive / (daysBetween(from, month.end) + 1)) : null;
-  const firstOfMonth = periodFor(1, todayISO()).start;
+  const today = todayISO();
+  const range = startDateRange(today);
 
   function submit() {
     if (inc <= 0) return setError('Add your monthly income first.');
@@ -373,7 +367,7 @@ export function Onboarding({
     if (bills >= inc) return setError(`Bills need to be less than your income (${inr(inc)}).`);
     if (bills + savings >= inc)
       return setError(`Bills and savings together need to be less than your income. You have ${inr(inc - bills)} after bills.`);
-    captureEvent('onboarding_plan_submitted', { has_bill_items: billItems.length > 0, has_savings_items: savingsItems.length > 0, backdated: from < todayISO() });
+    captureEvent('onboarding_plan_submitted', { has_bill_items: billItems.length > 0, has_savings_items: savingsItems.length > 0, backdated: from < todayISO(), future_start: from > todayISO() });
     onDone({ income: inc, bills, savings, monthLength, periodStartDay: monthStartDay, billItems, savingsItems });
   }
 
@@ -386,6 +380,11 @@ export function Onboarding({
       </div>
 
       <div className="mt-3 min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-4">
+        {startDate && onStartDateChange && (
+          <div className="mb-4">
+            <StartDateStrip value={startDate} min={range.min} max={range.max} onChange={onStartDateChange} />
+          </div>
+        )}
         <h1 className="font-sans text-[22px] font-semibold leading-snug text-ink">What lands in your account each month?</h1>
         <p className="mt-1.5 text-[14px] text-soft">Your take-home salary, after tax. That is all we need to start.</p>
 
@@ -413,7 +412,7 @@ export function Onboarding({
           />
         </label>
 
-        <p className="mt-2 min-h-[44px] text-[14px] leading-snug text-soft" aria-live="polite">
+        <p className="mt-2 min-h-[22px] text-[14px] leading-snug text-soft" aria-live="polite">
           {perDay != null ? (
             <>
               About <span className="num font-semibold text-ink">{inr(perDay)}</span> a day to spend
@@ -422,7 +421,7 @@ export function Onboarding({
           ) : null}
         </p>
 
-        <div className="mt-4" />
+        <div className="mt-1" />
 
         <OptionalAmount
           title="Bills you can't skip"
@@ -460,26 +459,6 @@ export function Onboarding({
           onPending={(p) => setPending((s) => ({ ...s, savings: p }))}
         />
 
-        {startDate && onStartDateChange && (
-          <section className="mt-3 rounded-note border border-line bg-white" aria-label="Start date">
-            <button
-              type="button"
-              onClick={() => setPickingDate(true)}
-              aria-haspopup="dialog"
-              className="flex min-h-0 w-full items-center justify-between gap-3 px-3.5 py-3.5 text-left"
-            >
-              <span>
-                <span className="block text-[13px] font-semibold text-ink">Start tracking from</span>
-                <span className="mt-0.5 block text-[12px] text-soft">
-                  {startDate === todayISO() ? 'Today, ' : ''}
-                  {formatLong(startDate)}
-                </span>
-              </span>
-              <span className="rounded-full bg-tint px-3 py-1.5 text-[12px] font-semibold text-ink">Change</span>
-            </button>
-          </section>
-        )}
-
         <p id="err" role="alert" className="mt-3 min-h-[22px] text-[14px] text-warm">
           {error}
         </p>
@@ -487,49 +466,6 @@ export function Onboarding({
 
       <PrimaryButton onClick={submit}>See my plan</PrimaryButton>
 
-      {pickingDate && startDate && onStartDateChange && (
-        <div className="absolute inset-0 z-[45] flex items-end bg-ink/40" role="presentation" onClick={() => setPickingDate(false)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Choose start date"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-[24px] bg-white px-5 pt-3"
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 20px)' }}
-          >
-            <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-line" aria-hidden="true" />
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-section font-semibold text-ink">Start tracking from</h2>
-                <p className="mt-0.5 text-[13px] text-soft">Pick today, or an earlier day of this month.</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setPickingDate(false)}
-                className="flex h-9 w-9 min-h-0 shrink-0 items-center justify-center rounded-full bg-tint text-ink"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </button>
-            </div>
-            <div className="mt-3">
-              <DatePicker
-                bare
-                label="Start date"
-                value={startDate}
-                min={firstOfMonth}
-                max={todayISO()}
-                onChange={(iso) => {
-                  onStartDateChange(iso);
-                  setPickingDate(false);
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

@@ -36,6 +36,7 @@ import {
   effectiveFromOf,
   endOf,
   orderPlans,
+  pendingStart,
   periodFor,
   planPeriodPatches,
   planInEffect,
@@ -229,11 +230,16 @@ export interface Snapshot {
   previousSeen: boolean;
   /** Last month, when the user logged on its last day and has not seen its recap yet (at most one). */
   pending: DerivedCycle[];
+  /** Set when a plan exists but budgeting starts later (the user chose a future start date): that date. `cycle` is then undefined. */
+  startsOn: string | null;
 }
 
 /** Everything the shell needs about "now": the plan, this month and last month's summary. */
 export async function loadSnapshot(db: StashDB, today: string): Promise<Snapshot> {
-  const [plan, cycle, meta] = await Promise.all([latestPlan(db), cycleFor(db, today, today), db.meta.get('main')]);
+  const [plan, cycle0, meta, allPlans] = await Promise.all([latestPlan(db), cycleFor(db, today, today), db.meta.get('main'), db.plans.toArray()]);
+  // A plan that starts in the future: nothing is budgeted yet, so there is no cycle (the shell shows "Budget begins on …").
+  const startsOn = pendingStart(allPlans.filter(alive), today);
+  const cycle = startsOn ? undefined : cycle0;
   // Last month = the calendar month before this one (NOT the day before tracking began, which is in this same month when
   // tracking started mid-month). It must exist (tracking had started) and have spends, or there is nothing to summarise.
   const earlier = cycle ? await cycleFor(db, addDays(cycle.monthStart, -1), today) : undefined;
@@ -249,7 +255,7 @@ export async function loadSnapshot(db: StashDB, today: string): Promise<Snapshot
     const onLastDay = (await db.transactions.where('txnDate').equals(earlier.monthEnd).toArray()).some(alive);
     if (onLastDay) pending.push(earlier);
   }
-  return { plan, cycle, previous, previousSeen, pending };
+  return { plan, cycle, previous, previousSeen, pending, startsOn };
 }
 
 /** `undefined` while loading, then always an object (maybe with empty fields). */
@@ -578,6 +584,19 @@ export async function createPlan(p: PlanInput, startDate: string = todayISO()): 
   const startDay = p.periodStartDay ?? (existing.length ? startDayOf(existing) : 1);
   await db.plans.add({ id: uuid(), createdAt: now, effectiveFrom: startDate, ...planFields(p, startDay, now) });
   await persistStorage();
+  requestSync();
+}
+
+/** Budgeting was set to start later: start it today instead (the plan that has not begun yet moves to today). */
+export async function startBudgetToday(): Promise<void> {
+  const db = getDB();
+  const today = todayISO();
+  await db.transaction('rw', db.plans, async () => {
+    const plans = (await db.plans.toArray()).filter(alive);
+    if (!pendingStart(plans, today)) return;
+    const now = Date.now();
+    for (const p of plans) if (effectiveFromOf(p) > today) await db.plans.update(p.id, { effectiveFrom: today, updatedAt: now });
+  });
   requestSync();
 }
 

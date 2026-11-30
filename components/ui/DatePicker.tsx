@@ -23,6 +23,7 @@ export function DatePicker({
   onChange,
   label,
   bare = false,
+  today: todayOverride,
 }: {
   value: string;
   min: string;
@@ -31,9 +32,12 @@ export function DatePicker({
   label: string;
   /** No border or shadow: for use inside a card that already has them. */
   bare?: boolean;
+  /** Set when `max` is after today (a future start is allowed): the band to `max` and the "to today" wording are dropped. */
+  today?: string;
 }) {
   const [view, setView] = useState(value);
   const today = todayISO();
+  const future = todayOverride != null && max > todayOverride;
   const m = pickerMonth(view, { min, max, selected: value, today });
   const tracked = Math.max(0, daysBetween(value, max)) + 1;
 
@@ -79,13 +83,13 @@ export function DatePicker({
               const edgeL = ci === 0 ? 'rounded-l-full' : '';
               const edgeR = ci === 6 || c.iso === max ? 'rounded-r-full' : '';
               // the tinted band: whole cell for days in range, right half for the chosen day (when more days follow)
-              const band = c.inRange
+              const band = c.inRange && !future
                 ? { background: BAND }
-                : c.selected && value < max && ci < 6
+                : c.selected && value < max && ci < 6 && !future
                   ? { background: `linear-gradient(to right, transparent 50%, ${BAND} 50%)` }
                   : undefined;
               return (
-                <div key={ci} role="gridcell" className={`flex h-10 items-center justify-center ${c.inRange ? `${edgeL} ${edgeR}` : ''}`} style={band}>
+                <div key={ci} role="gridcell" className={`flex h-10 items-center justify-center ${c.inRange && !future ? `${edgeL} ${edgeR}` : ''}`} style={band}>
                   <button
                     type="button"
                     disabled={c.disabled}
@@ -114,14 +118,22 @@ export function DatePicker({
 
       <div className="mt-2 border-t border-line px-1 pt-2.5">
         <p className="text-[12.5px] font-medium leading-snug text-ink">
-          {value === max ? 'Starting today.' : `${tracked} days tracked, from ${formatLong(value)} to today.`}
+          {future
+            ? value > today
+              ? `Your daily amount begins on ${formatLong(value)}.`
+              : value === today
+                ? 'Starting today.'
+                : `Tracked from ${formatLong(value)} to today.`
+            : value === max
+              ? 'Starting today.'
+              : `${tracked} days tracked, from ${formatLong(value)} to today.`}
         </p>
         <p className="mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-soft">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-px shrink-0 text-good">
             <path d="M12 5v14M5 12h14" />
           </svg>
           <span>
-            {value === max
+            {value === max && !future
               ? 'Pick an earlier day to include spends you already made. You can also log older spends any time from the month on your Today screen.'
               : 'You can also log older spends any time from the month on your Today screen.'}
           </span>

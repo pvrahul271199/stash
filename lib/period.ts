@@ -324,3 +324,36 @@ export function buildAllCycles(
   }
   return out.reverse();
 }
+
+/* ---------- choosing where tracking starts (onboarding) ---------- */
+
+/** How many days into next month a start date may be picked (the 7th). */
+export const MAX_FUTURE_START_DAY = 7;
+
+/** The 1st of the month after the one containing `today`. */
+export function nextMonthFirst(today: string): string {
+  return addDays(periodFor(1, today).end, 1);
+}
+
+/** How many days back a start date may be picked. */
+export const MAX_BACK_START_DAYS = 7;
+
+/** The dates a new plan may start on: up to 7 days back (never before the 1st of this month) .. the 7th of next month. */
+export function startDateRange(today: string): { min: string; max: string; nextFirst: string } {
+  const nextFirst = nextMonthFirst(today);
+  const monthFirst = periodFor(1, today).start;
+  const back = addDays(today, -MAX_BACK_START_DAYS);
+  return { min: back > monthFirst ? back : monthFirst, max: addDays(nextFirst, MAX_FUTURE_START_DAY - 1), nextFirst };
+}
+
+/** Pulls any start date back into the allowed range. */
+export function clampStartDate(date: string, today: string): string {
+  const { min, max } = startDateRange(today);
+  return date < min ? min : date > max ? max : date;
+}
+
+/** The start date of the plans when budgeting has not begun yet (it starts after `today`), else null. */
+export function pendingStart(plans: PlanLike[], today: string): string | null {
+  const t = trackingStart(plans);
+  return t && t > today ? t : null;
+}
